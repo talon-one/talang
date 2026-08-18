@@ -57,6 +57,40 @@ func (interp *Interpreter) MustLexAndEvaluate(str string) *token.TaToken {
 	return t
 }
 
+// SafeLexAndEvaluate wraps LexAndEvaluate with a deferred recover so that
+// any panic (index-out-of-range, nil-pointer, Must* calls, etc.) is caught
+// and returned as a normal error instead of crashing the host process.
+func (interp *Interpreter) SafeLexAndEvaluate(str string) (result *token.TaToken, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			result = token.NewNull()
+			switch v := r.(type) {
+			case error:
+				err = errors.Wrap(v, "talang panic recovered")
+			default:
+				err = errors.Errorf("talang panic recovered: %v", v)
+			}
+		}
+	}()
+	return interp.LexAndEvaluate(str)
+}
+
+// SafeEvaluate wraps Evaluate with a deferred recover so that any panic is
+// caught and returned as a normal error.
+func (interp *Interpreter) SafeEvaluate(b *token.TaToken) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			switch v := r.(type) {
+			case error:
+				err = errors.Wrap(v, "talang panic recovered")
+			default:
+				err = errors.Errorf("talang panic recovered: %v", v)
+			}
+		}
+	}()
+	return interp.Evaluate(b)
+}
+
 func (interp *Interpreter) Evaluate(b *token.TaToken) error {
 	return interp.evaluate(b, 0)
 }
